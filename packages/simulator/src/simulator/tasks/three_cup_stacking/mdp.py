@@ -23,7 +23,7 @@ STACK_ORDER = ("pink_cup", "blue_cup", "green_cup")
 
 XY_TOLERANCE = 0.02
 Z_RANGE = (0.08, 0.105)
-"""Root-to-root height of a cup standing on another. The meshes give 0.096 m."""
+"""Root-to-root height of a cup standing on another. Measured: about 0.093 m."""
 RELEASE_DISTANCE = 0.115
 """Smallest hand-to-top-cup distance that counts as released. The fingertips are 0.103 m from the
 ``panda_hand`` origin, so at this distance they are above the top cup and cannot hold it."""

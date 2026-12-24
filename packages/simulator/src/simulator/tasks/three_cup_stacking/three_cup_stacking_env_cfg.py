@@ -43,6 +43,11 @@ BASE_JITTER = {"x": (-0.03, 0.03), "y": (-0.03, 0.03), "z": (0.0, 0.0)}
 SIDE_JITTER = {"x": (-0.03, 0.03), "y": (-0.05, 0.05), "z": (0.0, 0.0)}
 MIN_CUP_DISTANCE = 0.15
 
+# Course default after use_joint_position_actions(): 200 N and damping 10. The fingers then squeeze a 0.1 kg cup
+# with about 66 N and snap open undamped, which knocks a tower over on release. 100 is the asset's own damping.
+GRIPPER_FORCE = 20.0
+GRIPPER_DAMPING = 100.0
+
 LIGHT_INTENSITY = (2500.0, 8000.0)
 LIGHT_TEMPERATURE = (3000.0, 6500.0)
 
@@ -140,3 +145,9 @@ class ThreeCupStackingEnvCfg(SingleArmFrankaTaskEnvCfg):
                 choose_object_reference_forms(self.reference_weights),
             ],
         )
+
+    def use_joint_position_actions(self) -> None:
+        """As in the template, with a softer gripper. Recording and rollout both call this."""
+        super().use_joint_position_actions()
+        hand = self.scene.robot.actuators["panda_hand"]
+        self.scene.robot.actuators["panda_hand"] = hand.replace(effort_limit_sim=GRIPPER_FORCE, damping=GRIPPER_DAMPING)

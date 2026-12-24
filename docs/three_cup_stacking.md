@@ -37,10 +37,14 @@ Start areas (metres, env-local; uniform):
 - The front camera is moved. In Cup Stacking it looks along the line the cups
   stand on, so three cups would hide each other.
 
+- The gripper is softer than in the course tasks (20 N, damping 100; there
+  200 N, damping 10), for recording and rollout alike. With the course values
+  the fingers snapped open and knocked the tower over.
+
 **Success** (`mdp.stacked_in_order`), all at the same step:
 
 1. blue on pink and green on blue: |dx|, |dy| <= 0.02 m, dz in 0.08 to 0.105 m
-   (the meshes give 0.096 m);
+   (measured: about 0.093 m);
 2. the hand is at least 0.115 m from the green cup, so it is released;
 3. the green cup moves at 0.05 m/s or less.
 

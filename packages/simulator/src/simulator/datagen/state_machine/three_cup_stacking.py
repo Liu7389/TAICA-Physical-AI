@@ -17,22 +17,21 @@ from simulator.datagen.state_machine.cup_stacking import (
 )
 from simulator.tasks.three_cup_stacking.mdp import STACK_ORDER, cup_on_cup, stacked_in_order
 
-_LEVEL_HEIGHT = 0.096  # root-to-root height of two stacked cups, from the meshes
+_LEVEL_HEIGHT = 0.093  # root-to-root height of two stacked cups, measured in simulation
 
 # Hand height above the root of the cup it refers to (m).
 _HOVER_Z = 0.15
-_APPROACH_Z = 0.08
-_GRASP_Z = 0.0
+_GRASP_Z = 0.07
 _LIFT_Z = 0.25
 _CARRY_Z = 0.23  # above the support cup; a carried cup hangs about 0.16 m below the hand
-_PRESS_Z = 0.01  # how far below contact the lowering target is, so that the cup is set down
+_PRESS_Z = 0.004  # how far below contact the lowering target is, so that the cup is set down
 _RETREAT_Z = 0.25
 _MAX_GRIP_OFFSET = 0.03
 _MIN_LIFT = 0.05
 
 # A phase listed here goes on past its steps until the hand is this close to its target (m), for at most
 # _MAX_EXTRA_STEPS, so that a long way to the cup never turns into a grasp above it.
-_ARRIVE = {"hover": 0.03, "approach": 0.012, "transfer": 0.012}
+_ARRIVE = {"hover": 0.03, "approach": 0.006, "transfer": 0.006}
 _MAX_EXTRA_STEPS = 150
 
 # Phase -> minimum steps (60 Hz). The hand moves at most about 0.14 m/s.
@@ -44,7 +43,7 @@ _PHASES = (
     ("raise", 45),
     ("transfer", 120),
     ("lower", 60),
-    ("release", 25),
+    ("release", 40),
     ("retreat", 50),
 )
 
@@ -77,7 +76,7 @@ class ThreeCupStackingStateMachine(CupStackingStateMachine):
         if not bool(mask.all()):
             stages = [f"{cup} on {support}: {int(cup_on_cup(env, cup, support).sum())}/{env.num_envs}" for cup, support in self._moves]
             print(f"[three-cup] ended in move {self.phase[0]} phase '{self.phase[1]}'; " + "; ".join(stages), flush=True)
-            print("[three-cup] hand minus cup at phase starts (env 0, m): " + "; ".join(self._trace), flush=True)
+            print("[three-cup] offsets at phase starts (env 0, m): " + "; ".join(self._trace), flush=True)
         return mask
 
     def get_action(self, env) -> torch.Tensor:
@@ -91,7 +90,8 @@ class ThreeCupStackingStateMachine(CupStackingStateMachine):
             self._phase_start_ee = hand.clone()
             self._phase_start_cup = cup.clone()
             offset = ", ".join(f"{v:+.3f}" for v in (hand - cup)[0].tolist())
-            self._trace.append(f"{move}:{phase} ({offset}) cup z {float(cup[0, 2]):.3f}")
+            on_support = ", ".join(f"{v:+.3f}" for v in (cup - support)[0].tolist())
+            self._trace.append(f"{move}:{phase} hand-cup ({offset}) cup-support ({on_support})")
             if phase == "hover":
                 self._cup_start_z = None
             if phase == "grasp":
@@ -114,7 +114,7 @@ class ThreeCupStackingStateMachine(CupStackingStateMachine):
             target[:, 2] += down * (goal - target)[:, 2]
             gripper = _GRIPPER_OPEN
         elif phase == "approach":
-            target, gripper = cup + _APPROACH_Z * up, _GRIPPER_OPEN
+            target, gripper = cup + _GRASP_Z * up, _GRIPPER_OPEN
         elif phase == "grasp":
             target = cup + _GRASP_Z * up
         elif phase == "lift":
