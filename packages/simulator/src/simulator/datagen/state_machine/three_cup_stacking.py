@@ -30,7 +30,12 @@ _RETREAT_Z = 0.25
 _MAX_GRIP_OFFSET = 0.03
 _MIN_LIFT = 0.05
 
-# Phase -> steps (60 Hz). The hand moves at most about 0.14 m/s.
+# A phase listed here goes on past its steps until the hand is this close to its target (m), for at most
+# _MAX_EXTRA_STEPS, so that a long way to the cup never turns into a grasp above it.
+_ARRIVE = {"hover": 0.03, "approach": 0.012, "transfer": 0.012}
+_MAX_EXTRA_STEPS = 150
+
+# Phase -> minimum steps (60 Hz). The hand moves at most about 0.14 m/s.
 _PHASES = (
     ("hover", 185),
     ("approach", 70),
@@ -47,7 +52,7 @@ _PHASES = (
 class ThreeCupStackingStateMachine(CupStackingStateMachine):
     """Scripted policy: blue on pink, then green on blue."""
 
-    MAX_STEPS: int = 2 * sum(steps for _, steps in _PHASES)
+    MAX_STEPS: int = 2 * (sum(steps for _, steps in _PHASES) + len(_ARRIVE) * _MAX_EXTRA_STEPS)
 
     def __init__(self) -> None:
         super().__init__()
@@ -57,6 +62,9 @@ class ThreeCupStackingStateMachine(CupStackingStateMachine):
         self._phase_start_cup: torch.Tensor | None = None
         self._cup_start_z: torch.Tensor | None = None
         self._grip: torch.Tensor | None = None
+        self._target_error: float = 0.0
+        self._extra_steps: int = 0
+        self._trace: list[str] = []
 
     @property
     def phase(self) -> tuple[int, str]:
@@ -69,6 +77,7 @@ class ThreeCupStackingStateMachine(CupStackingStateMachine):
         if not bool(mask.all()):
             stages = [f"{cup} on {support}: {int(cup_on_cup(env, cup, support).sum())}/{env.num_envs}" for cup, support in self._moves]
             print(f"[three-cup] ended in move {self.phase[0]} phase '{self.phase[1]}'; " + "; ".join(stages), flush=True)
+            print("[three-cup] hand minus cup at phase starts (env 0, m): " + "; ".join(self._trace), flush=True)
         return mask
 
     def get_action(self, env) -> torch.Tensor:
@@ -81,6 +90,8 @@ class ThreeCupStackingStateMachine(CupStackingStateMachine):
         if self._step_count == 0:
             self._phase_start_ee = hand.clone()
             self._phase_start_cup = cup.clone()
+            offset = ", ".join(f"{v:+.3f}" for v in (hand - cup)[0].tolist())
+            self._trace.append(f"{move}:{phase} ({offset}) cup z {float(cup[0, 2]):.3f}")
             if phase == "hover":
                 self._cup_start_z = None
             if phase == "grasp":
@@ -96,7 +107,7 @@ class ThreeCupStackingStateMachine(CupStackingStateMachine):
         if phase == "hover":
             # Sideways first, down later, so that the open hand clears a cup it has just released.
             s = min(self._step_count / (0.85 * dict(_PHASES)["hover"]), 1.0)
-            along, down = min(s / 0.7, 1.0), min(max((s - 0.4) / 0.6, 0.0), 1.0)
+            along, down = (s, s) if move == 0 else (min(s / 0.7, 1.0), min(max((s - 0.4) / 0.6, 0.0), 1.0))
             goal = cup + _HOVER_Z * up
             target = self._phase_start_ee.clone()
             target[:, :2] += along * (goal - target)[:, :2]
@@ -123,9 +134,21 @@ class ThreeCupStackingStateMachine(CupStackingStateMachine):
             target, gripper = self._phase_start_ee.clone(), _GRIPPER_OPEN
             target[:, 2] = support[:, 2] + _RETREAT_Z
 
+        self._target_error = float(torch.linalg.norm(target - hand, dim=1).max())
         target_quat = self._gripper_down_quat_w(robot, env.num_envs, env.device, robot.data.root_quat_w.dtype)
         return self._joint_position_franka_action(env, target, target_quat, _constant_gripper(env.num_envs, env.device, gripper))
 
+    def advance(self) -> None:
+        phase = self.phase[1]
+        last_step = self._step_count >= self._events_dt[self._event] - 1 if not self._episode_done else False
+        if last_step and self._target_error > _ARRIVE.get(phase, float("inf")) and self._extra_steps < _MAX_EXTRA_STEPS:
+            self._extra_steps += 1
+            return
+        if last_step:
+            self._extra_steps = 0
+        super().advance()
+
     def reset(self) -> None:
         super().reset()
+        self._target_error, self._extra_steps, self._trace = 0.0, 0, []
         self._phase_start_ee = self._phase_start_cup = self._cup_start_z = self._grip = None

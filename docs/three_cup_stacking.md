@@ -48,7 +48,8 @@ Start areas (metres, env-local; uniform):
 
 `datagen/state_machine/three_cup_stacking.py` repeats nine phases for each
 move: hover, approach, grasp, lift, raise, transfer, lower, release, retreat.
-An attempt that lifts nothing ends early.
+Hover, approach and transfer last until the hand has arrived. An attempt that
+lifts nothing ends early.
 
 ```bash
 python scripts/datagen/generate.py \
