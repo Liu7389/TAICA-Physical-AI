@@ -319,7 +319,10 @@ def test_every_task_ships_a_spec_per_axis() -> None:
 
     root = Path(__file__).resolve().parents[1] / "specs"
     for task in ("cup_stacking", "cutlery_arrangement", "toy_blocks_collection"):
-        assert sorted(p.stem for p in (root / task).glob("*.ttl")) == sorted(v.name for v in registry.VERIFIERS)
+        # stack_order only applies to a task that builds a tower in a fixed order.
+        axes = sorted(v.name for v in registry.VERIFIERS if v.name != "stack_order")
+        assert sorted(p.stem for p in (root / task).glob("*.ttl")) == axes
+    assert sorted(p.stem for p in (root / "three_cup_stacking").glob("*.ttl")) == sorted(v.name for v in registry.VERIFIERS)
 
 
 # ---- Reference forms (simulator/utils/scene_factors.py, loaded without the simulator) ----------

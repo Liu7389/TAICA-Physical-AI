@@ -1,0 +1,131 @@
+"""State machine for ordered three-cup stacking.
+
+The same nine phases move each cup of ``STACK_ORDER`` after the first onto the
+cup before it. The arm control (differential IK, gripper-down orientation) is
+inherited from the cup-stacking state machine.
+"""
+
+from __future__ import annotations
+
+import torch
+
+from simulator.datagen.state_machine.cup_stacking import (
+    _GRIPPER_CLOSE,
+    _GRIPPER_OPEN,
+    CupStackingStateMachine,
+    _constant_gripper,
+)
+from simulator.tasks.three_cup_stacking.mdp import STACK_ORDER, cup_on_cup, stacked_in_order
+
+_LEVEL_HEIGHT = 0.096  # root-to-root height of two stacked cups, from the meshes
+
+# Hand height above the root of the cup it refers to (m).
+_HOVER_Z = 0.15
+_APPROACH_Z = 0.08
+_GRASP_Z = 0.0
+_LIFT_Z = 0.25
+_CARRY_Z = 0.23  # above the support cup; a carried cup hangs about 0.16 m below the hand
+_PRESS_Z = 0.01  # how far below contact the lowering target is, so that the cup is set down
+_RETREAT_Z = 0.25
+_MAX_GRIP_OFFSET = 0.03
+_MIN_LIFT = 0.05
+
+# Phase -> steps (60 Hz). The hand moves at most about 0.14 m/s.
+_PHASES = (
+    ("hover", 185),
+    ("approach", 70),
+    ("grasp", 30),
+    ("lift", 85),
+    ("raise", 45),
+    ("transfer", 120),
+    ("lower", 60),
+    ("release", 25),
+    ("retreat", 50),
+)
+
+
+class ThreeCupStackingStateMachine(CupStackingStateMachine):
+    """Scripted policy: blue on pink, then green on blue."""
+
+    MAX_STEPS: int = 2 * sum(steps for _, steps in _PHASES)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._moves = list(zip(STACK_ORDER[1:], STACK_ORDER))  # (cup, support)
+        self._events_dt = [steps for _ in self._moves for _, steps in _PHASES]
+        self._phase_start_ee: torch.Tensor | None = None
+        self._phase_start_cup: torch.Tensor | None = None
+        self._cup_start_z: torch.Tensor | None = None
+        self._grip: torch.Tensor | None = None
+
+    @property
+    def phase(self) -> tuple[int, str]:
+        """(move index, phase name)."""
+        event = min(self._event, len(self._events_dt) - 1)
+        return event // len(_PHASES), _PHASES[event % len(_PHASES)][0]
+
+    def success_mask(self, env) -> torch.Tensor:
+        mask = stacked_in_order(env)
+        if not bool(mask.all()):
+            stages = [f"{cup} on {support}: {int(cup_on_cup(env, cup, support).sum())}/{env.num_envs}" for cup, support in self._moves]
+            print(f"[three-cup] ended in move {self.phase[0]} phase '{self.phase[1]}'; " + "; ".join(stages), flush=True)
+        return mask
+
+    def get_action(self, env) -> torch.Tensor:
+        robot = env.scene["robot"]
+        move, phase = self.phase
+        cup, support = (env.scene[name].data.root_pos_w.clone() for name in self._moves[move])
+        hand = self._ee_pos_w(robot)
+        up = torch.tensor([0.0, 0.0, 1.0], device=env.device)
+
+        if self._step_count == 0:
+            self._phase_start_ee = hand.clone()
+            self._phase_start_cup = cup.clone()
+            if phase == "hover":
+                self._cup_start_z = None
+            if phase == "grasp":
+                self._cup_start_z = cup[:, 2].clone()
+            if phase == "raise":
+                if not bool((cup[:, 2] - self._cup_start_z > _MIN_LIFT).any()):
+                    # Nothing was lifted in any env: no point in playing the rest.
+                    self._episode_done = True
+                self._grip = (hand - cup).clone()
+                self._grip[:, :2] = self._grip[:, :2].clamp(-_MAX_GRIP_OFFSET, _MAX_GRIP_OFFSET)
+
+        gripper = _GRIPPER_CLOSE
+        if phase == "hover":
+            # Sideways first, down later, so that the open hand clears a cup it has just released.
+            s = min(self._step_count / (0.85 * dict(_PHASES)["hover"]), 1.0)
+            along, down = min(s / 0.7, 1.0), min(max((s - 0.4) / 0.6, 0.0), 1.0)
+            goal = cup + _HOVER_Z * up
+            target = self._phase_start_ee.clone()
+            target[:, :2] += along * (goal - target)[:, :2]
+            target[:, 2] += down * (goal - target)[:, 2]
+            gripper = _GRIPPER_OPEN
+        elif phase == "approach":
+            target, gripper = cup + _APPROACH_Z * up, _GRIPPER_OPEN
+        elif phase == "grasp":
+            target = cup + _GRASP_Z * up
+        elif phase == "lift":
+            target = self._phase_start_cup + _LIFT_Z * up
+        elif phase == "raise":
+            # Up to carrying height and back to the support's y, away from the wall cabinets.
+            target = support + _CARRY_Z * up
+            target[:, 0] = self._phase_start_ee[:, 0]
+        elif phase == "transfer":
+            target = support + _CARRY_Z * up
+            target[:, :2] += self._grip[:, :2]
+        elif phase == "lower":
+            target = support + (_LEVEL_HEIGHT - _PRESS_Z) * up + self._grip
+        elif phase == "release":
+            target, gripper = self._phase_start_ee, _GRIPPER_OPEN
+        else:
+            target, gripper = self._phase_start_ee.clone(), _GRIPPER_OPEN
+            target[:, 2] = support[:, 2] + _RETREAT_Z
+
+        target_quat = self._gripper_down_quat_w(robot, env.num_envs, env.device, robot.data.root_quat_w.dtype)
+        return self._joint_position_franka_action(env, target, target_quat, _constant_gripper(env.num_envs, env.device, gripper))
+
+    def reset(self) -> None:
+        super().reset()
+        self._phase_start_ee = self._phase_start_cup = self._cup_start_z = self._grip = None

@@ -1,0 +1,34 @@
+# Stack Order axis (three-cup stacking): the tower every demonstration must
+# build, and the start layouts the dataset must contain.
+#
+# Fill in every "TODO" in a copy of this file, then verify your dataset:
+#
+#   uv run python scripts/store.py verify --store stores/<repo_name> --spec <your copy>
+#
+# Guide: docs/three_cup_stacking.md
+
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix spec: <http://taica.course/cp/spec/mine#> .
+
+spec:stack_order_axis a cp:StackOrderAxis ;
+    cp:hasRequirement spec:tower .
+
+spec:tower a cp:StackOrderRequirement ;
+    cp:hasStackLevel spec:level_0 , spec:level_1 , spec:level_2 ;
+    cp:hasStartLayout spec:blue_left , spec:green_left ;
+
+    # Minimum number of episodes per start layout. Whole number, e.g. 20.
+    cp:minEpisodesPerLayout "TODO" .
+
+# The order, bottom to top (STACK_ORDER in the task's mdp.py).
+spec:level_0 a cp:StackLevel ; cp:levelIndex 0 ; cp:hasTaskObject spec:pink_cup .
+spec:level_1 a cp:StackLevel ; cp:levelIndex 1 ; cp:hasTaskObject spec:blue_cup .
+spec:level_2 a cp:StackLevel ; cp:levelIndex 2 ; cp:hasTaskObject spec:green_cup .
+
+spec:pink_cup a cp:TaskObject ; cp:name "pink_cup" .
+spec:blue_cup a cp:TaskObject ; cp:name "blue_cup" .
+spec:green_cup a cp:TaskObject ; cp:name "green_cup" .
+
+# Object names in order of increasing start x.
+spec:blue_left a cp:StartLayout ; cp:arrangement "blue_cup pink_cup green_cup" .
+spec:green_left a cp:StartLayout ; cp:arrangement "green_cup pink_cup blue_cup" .

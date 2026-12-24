@@ -1,0 +1,99 @@
+# OWL vocabulary of the Stack Order axis (extends ontology/core.ttl).
+#
+# Written for the ordered three-cup stacking task. The other axes look at the
+# start of an episode. This one also looks at how it ends: does every
+# demonstration build the tower the task asks for, bottom to top, and are the
+# start layouts (which cup stands on which side) balanced?
+#
+# A StackOrderAxis has StackOrderRequirements. A requirement has the
+# StackLevels of the tower, numbered from 0 at the bottom, each with one
+# TaskObject, and the StartLayouts the dataset must contain.
+#
+# Recorded facts (ingest), without knowing any spec:
+#   an Episode has a StackRelation for every ordered pair of recorded objects
+#   where one stands on the other in the last frame, with the frame from which
+#   it stayed there, and one cp:startLayout.
+# Derived by the verifier:
+#   verify  each layout's episodeCount; compare  one LayoutPlacement per run.
+
+@prefix cp:      <http://taica.course/cp/ontology#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+<http://taica.course/cp/ontology/stack_order> a owl:Ontology ;
+    dcterms:title "Stack Order axis (three-cup stacking)"@en ;
+    owl:imports <http://taica.course/cp/ontology> ;
+    owl:versionIRI <http://taica.course/cp/ontology/stack_order/1.0.0> .
+
+# ---- Recorded facts -----------------------------------------------------------
+
+cp:StackRelation a owl:Class ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty cp:upperObject ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:string ] ,
+        [ a owl:Restriction ; owl:onProperty cp:lowerObject ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:string ] ,
+        [ a owl:Restriction ; owl:onProperty cp:settledFrame ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:nonNegativeInteger ] ;
+    rdfs:label "Stack Relation"@en ;
+    rdfs:comment "At the end of an episode one recorded object stands on another."@en .
+
+# ---- Requirements -------------------------------------------------------------
+
+cp:StackOrderAxis a owl:Class ;
+    rdfs:subClassOf
+        cp:GeneralizationAxis ,
+        [ a owl:Restriction ; owl:onProperty cp:hasRequirement ; owl:allValuesFrom cp:StackOrderRequirement ] ;
+    rdfs:label "Stack Order"@en ;
+    rdfs:comment "Order and start layout of a stacking task. Not a STAR-Gen axis; added for the three-cup stacking task."@en .
+
+cp:StackOrderRequirement a owl:Class ;
+    rdfs:subClassOf
+        cp:AxisRequirement ,
+        [ a owl:Restriction ; owl:onProperty cp:hasStackLevel ; owl:minQualifiedCardinality "2"^^xsd:nonNegativeInteger ; owl:onClass cp:StackLevel ] ,
+        [ a owl:Restriction ; owl:onProperty cp:hasStartLayout ; owl:someValuesFrom cp:StartLayout ] ,
+        [ a owl:Restriction ; owl:onProperty cp:minEpisodesPerLayout ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:positiveInteger ] ;
+    rdfs:label "Stack Order Requirement"@en ;
+    rdfs:comment "The tower every demonstration must build, and the start layouts with the number of episodes each needs."@en .
+
+cp:StackLevel a owl:Class ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty cp:levelIndex ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:integer ] ,
+        [ a owl:Restriction ; owl:onProperty cp:hasTaskObject ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:TaskObject ] ;
+    rdfs:label "Stack Level"@en ;
+    rdfs:comment "One storey of the tower. Level 0 stands on the counter."@en .
+
+cp:StartLayout a owl:Class ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty cp:arrangement ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:string ] ;
+    rdfs:label "Start Layout"@en ;
+    rdfs:comment "Which object starts where, as the object names in order of increasing x."@en .
+
+# ---- Verification results -----------------------------------------------------
+
+cp:LayoutPlacement a owl:Class ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty cp:ofRun ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:Run ] ,
+        [ a owl:Restriction ; owl:onProperty cp:ofRequirement ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass cp:StackOrderRequirement ] ,
+        [ a owl:Restriction ; owl:onProperty cp:covered ; owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onDataRange xsd:boolean ] ;
+    rdfs:label "Layout Placement"@en ;
+    rdfs:comment "The start layout of a finished run, and whether the dataset has enough episodes of it."@en .
+
+# ---- Properties ---------------------------------------------------------------
+
+cp:hasStackRelation a owl:ObjectProperty ; rdfs:label "has stack relation"@en .
+cp:hasStackLevel a owl:ObjectProperty ; rdfs:label "has stack level"@en .
+cp:hasStartLayout a owl:ObjectProperty ; rdfs:label "has start layout"@en .
+
+cp:upperObject a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "upper object"@en .
+cp:lowerObject a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "lower object"@en .
+cp:settledFrame a owl:DatatypeProperty ;
+    rdfs:range xsd:nonNegativeInteger ;
+    rdfs:label "settled frame"@en ;
+    rdfs:comment "The first frame from which the upper object stayed on the lower one until the episode ended."@en .
+cp:startLayout a owl:DatatypeProperty ;
+    rdfs:range xsd:string ;
+    rdfs:label "start layout"@en ;
+    rdfs:comment "The recorded objects of an episode in order of increasing start x, separated by spaces."@en .
+cp:levelIndex a owl:DatatypeProperty ; rdfs:range xsd:integer ; rdfs:label "level index"@en .
+cp:arrangement a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "arrangement"@en .
+cp:minEpisodesPerLayout a owl:DatatypeProperty ; rdfs:range xsd:positiveInteger ; rdfs:label "minimum episodes per layout"@en .
