@@ -38,8 +38,9 @@ Start areas (metres, env-local; uniform):
   stand on, so three cups would hide each other.
 
 - The gripper is softer than in the course tasks (20 N, damping 100; there
-  200 N, damping 10), for recording and rollout alike. With the course values
-  the fingers snapped open and knocked the tower over.
+  200 N, damping 10), for recording and rollout alike. In early trials with the
+  course values the tower fell at release. The set-down height and the centring
+  changed in the same step, so the gripper is not proven to be the only cause.
 
 **Success** (`mdp.stacked_in_order`), all at the same step:
 
@@ -57,7 +58,7 @@ lifts nothing ends early.
 
 ```bash
 python scripts/datagen/generate.py \
-    --task HCIS-ThreeCupStacking-SingleArm-v0 --num_demos 150 --seed 300 \
+    --task HCIS-ThreeCupStacking-SingleArm-v0 --num_demos 128 --seed 300 \
     --device cuda --enable_cameras --headless \
     --record --use_lerobot_recorder --lerobot_dataset_repo_id ${HF_USER}/three-cup-stacking
 ```
@@ -107,6 +108,20 @@ Report the success rate, the rate per start layout, and the milestones in
 `outputs/rollout/three_cup_progress.jsonl`. Each line there belongs to an
 episode number; keep the first line of each, and move the file away between
 two evaluations, because new lines are appended.
+
+### Reference results
+
+Collected 2026-12-25 with commit `e0b5132`: 128 attempts, 89 saved episodes,
+127,476 frames, all three specs met.
+
+| Policy (ACT, 100,000 steps, batch 8) | Training data | Success, seed 42 |
+|---|---|---|
+| [act_three_cup](https://huggingface.co/Liu7389/act_three_cup) | all 89 episodes | 31/50 |
+| [act_three_cup_44ep](https://huggingface.co/Liu7389/act_three_cup_44ep) | first 44 episodes, specs not met | 8/50 |
+
+Dataset: [three-cup-stacking](https://huggingface.co/datasets/Liu7389/three-cup-stacking).
+Physics and rendering are not bit-identical between runs: repeating starts 17
+to 49 of the second policy gave 3/33 instead of 0/33.
 
 ## 5. Reproducibility checklist
 
